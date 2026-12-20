@@ -1,0 +1,167 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  MEMBER
+  MODERATOR
+  ADMIN
+}
+
+enum PrayerPointStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  role      UserRole @default(MEMBER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  favorites       Favorite[]
+  submissions     PrayerPoint[]    @relation("PrayerPointSubmitter")
+  reviews         PrayerPoint[]    @relation("PrayerPointReviewer")
+  reports         Report[]
+  prayerSessions  PrayerSession[]
+  moderationEvents ModerationEvent[]
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prayerPoints PrayerPointCategory[]
+}
+
+model PrayerPoint {
+  id             String             @id @default(cuid())
+  bibleReference String?
+  scripture      String?
+  content        String
+  status         PrayerPointStatus  @default(PENDING)
+  rejectionReason String?
+  submittedById  String?
+  reviewedById   String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  publishedAt    DateTime?
+
+  submittedBy User?                 @relation("PrayerPointSubmitter", fields: [submittedById], references: [id])
+  reviewedBy  User?                 @relation("PrayerPointReviewer", fields: [reviewedById], references: [id])
+  categories  PrayerPointCategory[]
+  favorites   Favorite[]
+  reports     Report[]
+  moderationEvents ModerationEvent[]
+}
+
+model PrayerPointCategory {
+  prayerPointId String
+  categoryId    String
+
+  prayerPoint PrayerPoint @relation(fields: [prayerPointId], references: [id], onDelete: Cascade)
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([prayerPointId, categoryId])
+  @@index([categoryId])
+}
+
+model Favorite {
+  id           String   @id @default(cuid())
+  userId       String
+  prayerPointId String
+  createdAt    DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prayerPoint PrayerPoint @relation(fields: [prayerPointId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, prayerPointId])
+  @@index([prayerPointId])
+}
+
+model Report {
+  id           String       @id @default(cuid())
+  prayerPointId String
+  reporterId   String?
+  reason       String
+  details      String?
+  status       ReportStatus @default(OPEN)
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+
+  prayerPoint PrayerPoint @relation(fields: [prayerPointId], references: [id], onDelete: Cascade)
+  reporter    User?       @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([prayerPointId])
+}
+
+model PrayerSession {
+  id                String   @id @default(cuid())
+  userId            String?
+  guestKey          String?
+  mode              String
+  totalSeconds      Int
+  perPointSeconds   Int?
+  startedAt         DateTime @default(now())
+  endedAt           DateTime?
+  prayerPointsViewed Int     @default(0)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([startedAt])
+  @@index([userId])
+  @@index([guestKey])
+}
+
+model ModerationEvent {
+  id           String   @id @default(cuid())
+  prayerPointId String
+  actorId      String
+  action       String
+  note         String?
+  createdAt    DateTime @default(now())
+
+  prayerPoint PrayerPoint @relation(fields: [prayerPointId], references: [id], onDelete: Cascade)
+  actor       User        @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([prayerPointId, createdAt])
+}
+
+model MetricEvent {
+  id         String   @id @default(cuid())
+  eventType  String
+  path       String?
+  countryCode String?
+  durationMs Int?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([eventType, createdAt])
+  @@index([createdAt])
+}
