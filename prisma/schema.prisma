@@ -78,6 +78,7 @@ model PrayerPoint {
   favorites   Favorite[]
   reports     Report[]
   moderationEvents ModerationEvent[]
+  passages    PrayerPassage[]
 }
 
 model PrayerPointCategory {
@@ -164,4 +165,125 @@ model MetricEvent {
 
   @@index([eventType, createdAt])
   @@index([createdAt])
+}
+
+enum BibleReleaseStatus {
+  STAGED
+  VALIDATED
+  REJECTED
+}
+
+enum BibleVerseKind {
+  TEXT
+  NOTE_ONLY
+  EMPTY
+}
+
+model BibleVersion {
+  code            String  @id
+  name            String
+  language        String
+  activeReleaseId String? @unique
+
+  releases      BibleRelease[] @relation("VersionReleases")
+  activeRelease BibleRelease?  @relation("ActiveRelease", fields: [activeReleaseId, code], references: [id, versionCode], onDelete: Restrict)
+  events        BibleReleaseEvent[]
+
+  @@unique([activeReleaseId, code])
+}
+
+model BibleRelease {
+  id            String             @id @default(cuid())
+  versionCode   String
+  sourceUrl     String
+  sourceRevision String
+  archiveSha256 String
+  archiveBytes  BigInt
+  format        String
+  parserRevision String
+  status        BibleReleaseStatus @default(STAGED)
+  validation    Json
+  createdAt     DateTime           @default(now())
+  validatedAt   DateTime?
+
+  version       BibleVersion       @relation("VersionReleases", fields: [versionCode], references: [code], onDelete: Restrict)
+  activeFor     BibleVersion?      @relation("ActiveRelease")
+  verses        BibleVerse[]
+  documents     BibleSourceDocument[]
+  events        BibleReleaseEvent[]
+
+  @@unique([id, versionCode])
+  @@unique([versionCode, archiveSha256, format, parserRevision])
+}
+
+model BibleSourceDocument {
+  releaseId String
+  name      String
+  content   Bytes
+
+  release BibleRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+
+  @@id([releaseId, name])
+}
+
+model BibleVerse {
+  releaseId  String
+  book       String
+  chapter    Int
+  verse      Int
+  label      String
+  sourceKey  String
+  kind       BibleVerseKind
+  text       String
+  content    Json
+  notes      Json
+  release BibleRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+
+  @@id([releaseId, book, chapter, verse])
+  @@unique([releaseId, sourceKey])
+  @@index([releaseId, book, chapter, verse])
+}
+
+model BibleReleaseEvent {
+  id        String   @id @default(cuid())
+  versionCode String
+  releaseId String
+  action    String
+  actor     String
+  details   Json
+  createdAt DateTime @default(now())
+
+  version BibleVersion @relation(fields: [versionCode], references: [code], onDelete: Restrict)
+  release BibleRelease @relation(fields: [releaseId, versionCode], references: [id, versionCode], onDelete: Restrict)
+
+  @@index([versionCode, createdAt])
+}
+
+model PrayerPassage {
+  id             String @id @default(cuid())
+  prayerPointId  String
+  position       Int
+  submittedText  String
+  startBook      String
+  startChapter   Int
+  startVerse     Int
+  endBook        String
+  endChapter     Int
+  endVerse       Int
+
+  prayerPoint PrayerPoint @relation(fields: [prayerPointId], references: [id], onDelete: Cascade)
+  coverage    PrayerPassageCoverage[]
+
+  @@unique([prayerPointId, position])
+}
+
+model PrayerPassageCoverage {
+  passageId String
+  book      String
+  chapter   Int
+
+  passage PrayerPassage @relation(fields: [passageId], references: [id], onDelete: Cascade)
+
+  @@id([passageId, book, chapter])
+  @@index([book, chapter])
 }
